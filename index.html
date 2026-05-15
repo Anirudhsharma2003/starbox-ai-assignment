@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>File Explorer</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #1e1e1e;
+      --sidebar:   #252526;
+      --panel:     #2d2d2d;
+      --border:    #3c3c3c;
+      --text:      #cccccc;
+      --text-dim:  #858585;
+      --text-hi:   #ffffff;
+      --accent:    #0078d4;
+      --accent-h:  #1a8ad4;
+      --green:     #4ec9b0;
+      --yellow:    #dcdcaa;
+      --red:       #f44747;
+      --folder:    #dcb67a;
+      --file:      #519aba;
+      --hover:     #2a2d2e;
+      --selected:  #094771;
+      --input-bg:  #3c3c3c;
+      --radius:    4px;
+      --mono:      'JetBrains Mono', monospace;
+      --sans:      'IBM Plex Sans', sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Title bar */
+    .titlebar {
+      height: 30px;
+      background: #323233;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      position: relative;
+    }
+    .titlebar-dots { position: absolute; left: 12px; display: flex; gap: 6px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; }
+    .dot.red   { background: #ff5f57; }
+    .dot.yellow{ background: #febc2e; }
+    .dot.green { background: #28c840; }
+    .titlebar-title { font-family: var(--sans); font-size: 12px; color: var(--text-dim); }
+
+    /* Layout */
+    .app { display: flex; flex: 1; overflow: hidden; }
+
+    /* Activity bar */
+    .activity-bar {
+      width: 48px;
+      background: #333333;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 8px 0;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .activity-icon {
+      width: 36px; height: 36px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: var(--radius);
+      cursor: pointer;
+      color: var(--text-dim);
+      font-size: 18px;
+      transition: color 0.15s;
+      position: relative;
+    }
+    .activity-icon.active { color: var(--text-hi); }
+    .activity-icon.active::before {
+      content: '';
+      position: absolute;
+      left: -2px; top: 4px; bottom: 4px;
+      width: 2px;
+      background: var(--accent);
+      border-radius: 0 2px 2px 0;
+    }
+    .activity-icon:hover { color: var(--text-hi); }
+
+    /* Sidebar */
+    .sidebar {
+      width: 260px;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .sidebar-header {
+      padding: 10px 12px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Toolbar */
+    .toolbar {
+      padding: 8px 10px;
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      background: var(--sidebar);
+      flex-shrink: 0;
+    }
+    .btn {
+      display: flex; align-items: center; gap: 5px;
+      padding: 4px 10px;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+      white-space: nowrap;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .btn-primary:hover { background: var(--accent-h); border-color: var(--accent-h); }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover { background: var(--hover); border-color: #555; }
+    .btn-icon { font-size: 14px; line-height: 1; }
+
+    /* Tree */
+    .tree { flex: 1; overflow-y: auto; padding: 4px 0; }
+    .tree::-webkit-scrollbar { width: 6px; }
+    .tree::-webkit-scrollbar-track { background: transparent; }
+    .tree::-webkit-scrollbar-thumb { background: #424242; border-radius: 3px; }
+
+    .tree-node { user-select: none; }
+    .tree-row {
+      display: flex;
+      align-items: center;
+      height: 22px;
+      cursor: pointer;
+      position: relative;
+      padding-right: 8px;
+      border-radius: 0;
+    }
+    .tree-row:hover { background: var(--hover); }
+    .tree-row:hover .row-actions { opacity: 1; }
+    .tree-row.selected { background: var(--selected); }
+
+    .tree-indent { flex-shrink: 0; }
+    .tree-toggle {
+      width: 16px; height: 22px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      color: var(--text-dim);
+      font-size: 10px;
+    }
+    .toggle-arrow { display: inline-block; transition: transform 0.12s; }
+    .toggle-arrow.open { transform: rotate(90deg); }
+
+    .tree-icon { flex-shrink: 0; margin-right: 5px; font-size: 14px; }
+    .folder-icon { color: var(--folder); }
+    .file-icon   { color: var(--file); font-size: 12px; }
+
+    .tree-label {
+      flex: 1;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .tree-label.editing { display: none; }
+
+    .tree-input {
+      flex: 1;
+      background: var(--input-bg);
+      border: 1px solid var(--accent);
+      border-radius: 2px;
+      color: var(--text-hi);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 1px 4px;
+      outline: none;
+      min-width: 0;
+    }
+
+    .row-actions {
+      display: flex; gap: 4px;
+      opacity: 0;
+      transition: opacity 0.1s;
+      flex-shrink: 0;
+      margin-left: 4px;
+    }
+    .action-btn {
+      font-size: 11px;
+      color: var(--text-dim);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 2px 5px;
+      border-radius: 3px;
+      font-family: var(--sans);
+      transition: color 0.1s, background 0.1s;
+    }
+    .action-btn:hover { color: var(--text-hi); background: rgba(255,255,255,0.08); }
+    .action-btn.danger:hover { color: var(--red); }
+
+    /* Inline new-node input */
+    .new-node-row {
+      display: flex;
+      align-items: center;
+      height: 22px;
+      padding-right: 8px;
+    }
+    .new-node-input {
+      flex: 1;
+      background: var(--input-bg);
+      border: 1px solid var(--accent);
+      border-radius: 2px;
+      color: var(--text-hi);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 1px 4px;
+      outline: none;
+    }
+
+    /* Main editor area */
+    .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+    .editor-tabs {
+      height: 35px;
+      background: #2d2d2d;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-end;
+      padding: 0 0;
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    .editor-tab {
+      display: flex; align-items: center; gap: 6px;
+      padding: 0 14px;
+      height: 35px;
+      font-family: var(--mono);
+      font-size: 12px;
+      cursor: pointer;
+      border-right: 1px solid var(--border);
+      background: #2d2d2d;
+      color: var(--text-dim);
+      transition: background 0.1s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .editor-tab.active { background: var(--bg); color: var(--text-hi); border-top: 1px solid var(--accent); }
+    .tab-close { font-size: 14px; color: var(--text-dim); border: none; background: none; cursor: pointer; padding: 0 2px; border-radius: 3px; }
+    .tab-close:hover { color: var(--text-hi); background: rgba(255,255,255,0.1); }
+
+    .editor-body { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .editor-breadcrumb {
+      height: 22px;
+      background: #2d2d2d;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+    .breadcrumb-sep { color: #555; }
+
+    .editor-content { flex: 1; overflow: hidden; display: flex; }
+    .editor-line-numbers {
+      width: 48px;
+      background: var(--bg);
+      border-right: 1px solid var(--border);
+      padding: 12px 8px 12px 0;
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 21px;
+      color: #555;
+      overflow: hidden;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .editor-textarea {
+      flex: 1;
+      background: var(--bg);
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 21px;
+      padding: 12px 12px;
+      resize: none;
+      tab-size: 2;
+    }
+    .editor-textarea::selection { background: #264f78; }
+
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-dim);
+      gap: 12px;
+      font-size: 13px;
+    }
+    .empty-icon { font-size: 48px; opacity: 0.3; }
+    .empty-hint { font-size: 11px; font-family: var(--mono); opacity: 0.5; }
+
+    /* Status bar */
+    .statusbar {
+      height: 22px;
+      background: var(--accent);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 16px;
+      font-size: 11px;
+      color: rgba(255,255,255,0.9);
+      flex-shrink: 0;
+    }
+    .statusbar-right { margin-left: auto; display: flex; gap: 12px; }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.6);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100;
+      backdrop-filter: blur(2px);
+    }
+    .modal {
+      background: #252526;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 24px;
+      width: 320px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    }
+    .modal h3 { font-size: 14px; font-weight: 600; color: var(--text-hi); margin-bottom: 12px; }
+    .modal p  { font-size: 12px; color: var(--text-dim); margin-bottom: 16px; font-family: var(--mono); }
+    .modal-btns { display: flex; gap: 8px; justify-content: flex-end; }
+    .btn-danger { background: var(--red); color: #fff; border: none; }
+    .btn-danger:hover { background: #d44; }
+    .btn-cancel { background: transparent; color: var(--text); border-color: var(--border); }
+    .btn-cancel:hover { background: var(--hover); }
+
+    /* Animations */
+    @keyframes fadeIn { from { opacity:0; transform:translateY(-2px); } to { opacity:1; transform:none; } }
+    .tree-node { animation: fadeIn 0.12s ease; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useRef, useEffect, useCallback } = React;
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+let _id = 1;
+const uid = () => String(_id++);
+
+function makeFile(name) { return { id: uid(), type: 'file', name, content: '' }; }
+function makeFolder(name, children=[]) { return { id: uid(), type: 'folder', name, children, open: true }; }
+
+const FILE_ICONS = {
+  js:'🟨', ts:'🔷', tsx:'⚛️', jsx:'⚛️', css:'🎨', html:'🌐', json:'📋',
+  md:'📝', txt:'📄', py:'🐍', sh:'⚙️', svg:'🖼️', png:'🖼️', jpg:'🖼️',
+};
+function fileIcon(name) {
+  const ext = name.split('.').pop().toLowerCase();
+  return FILE_ICONS[ext] || '📄';
+}
+
+// ── Tree operations ───────────────────────────────────────────────────────────
+function insertNode(tree, parentId, node) {
+  if (parentId === null) return [...tree, node];
+  return tree.map(n => {
+    if (n.id === parentId && n.type === 'folder') {
+      return { ...n, children: [...n.children, node], open: true };
+    }
+    if (n.type === 'folder') return { ...n, children: insertNode(n.children, parentId, node) };
+    return n;
+  });
+}
+
+function removeNode(tree, id) {
+  return tree
+    .filter(n => n.id !== id)
+    .map(n => n.type === 'folder' ? { ...n, children: removeNode(n.children, id) } : n);
+}
+
+function renameNode(tree, id, newName) {
+  return tree.map(n => {
+    if (n.id === id) return { ...n, name: newName };
+    if (n.type === 'folder') return { ...n, children: renameNode(n.children, id, newName) };
+    return n;
+  });
+}
+
+function updateContent(tree, id, content) {
+  return tree.map(n => {
+    if (n.id === id) return { ...n, content };
+    if (n.type === 'folder') return { ...n, children: updateContent(n.children, id, content) };
+    return n;
+  });
+}
+
+function toggleFolder(tree, id) {
+  return tree.map(n => {
+    if (n.id === id && n.type === 'folder') return { ...n, open: !n.open };
+    if (n.type === 'folder') return { ...n, children: toggleFolder(n.children, id) };
+    return n;
+  });
+}
+
+function findNode(tree, id) {
+  for (const n of tree) {
+    if (n.id === id) return n;
+    if (n.type === 'folder') { const f = findNode(n.children, id); if (f) return f; }
+  }
+  return null;
+}
+
+function getAncestorNames(tree, targetId, path=[]) {
+  for (const n of tree) {
+    if (n.id === targetId) return [...path, n.name];
+    if (n.type === 'folder') {
+      const r = getAncestorNames(n.children, targetId, [...path, n.name]);
+      if (r) return r;
+    }
+  }
+  return null;
+}
+
+// ── Initial demo tree ─────────────────────────────────────────────────────────
+const INITIAL = [
+  makeFolder('src', [
+    makeFolder('components', [
+      { ...makeFile('Button.tsx'), content: 'export const Button = ({ children, onClick }) => (\n  <button onClick={onClick} className="btn">\n    {children}\n  </button>\n);\n' },
+      { ...makeFile('Tree.tsx'),   content: '// Tree component\nimport { TreeNode } from "./TreeNode";\n\nexport const Tree = ({ data }) => (\n  <ul className="tree">\n    {data.map(node => <TreeNode key={node.id} node={node} />)}\n  </ul>\n);\n' },
+      { ...makeFile('TreeNode.tsx'), content: '// TreeNode component\nexport const TreeNode = ({ node }) => {\n  return (\n    <li>\n      <span>{node.name}</span>\n      {node.children && <Tree data={node.children} />}\n    </li>\n  );\n};\n' },
+    ]),
+    { ...makeFile('App.tsx'), content: 'import React from "react";\nimport { Tree } from "./components/Tree";\n\nfunction App() {\n  return (\n    <div className="app">\n      <h1>File Explorer</h1>\n      <Tree data={[]} />\n    </div>\n  );\n}\n\nexport default App;\n' },
+    { ...makeFile('main.tsx'), content: 'import React from "react";\nimport ReactDOM from "react-dom/client";\nimport App from "./App";\nimport "./index.css";\n\nReactDOM.createRoot(document.getElementById("root")!).render(\n  <React.StrictMode>\n    <App />\n  </React.StrictMode>\n);\n' },
+    { ...makeFile('index.css'), content: ':root {\n  font-family: Inter, system-ui, sans-serif;\n  line-height: 1.5;\n}\n\n* { box-sizing: border-box; margin: 0; padding: 0; }\n\n.app { display: flex; flex-direction: column; height: 100vh; }\n' },
+  ]),
+  makeFolder('public', [
+    { ...makeFile('vite.svg'), content: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="#646cff" d="M29.88..."/></svg>' },
+  ]),
+  { ...makeFile('package.json'), content: '{\n  "name": "file-explorer",\n  "version": "1.0.0",\n  "scripts": {\n    "dev": "vite",\n    "build": "tsc && vite build",\n    "preview": "vite preview"\n  },\n  "dependencies": {\n    "react": "^18.2.0",\n    "react-dom": "^18.2.0"\n  },\n  "devDependencies": {\n    "@types/react": "^18.2.0",\n    "typescript": "^5.0.0",\n    "vite": "^4.4.0"\n  }\n}\n' },
+  { ...makeFile('README.md'), content: '# File Explorer\n\nA VS Code-style file explorer built with React.\n\n## Setup\n\n```bash\nnpm install\nnpm run dev\n```\n\n## Features\n\n- Create files and folders\n- Rename files and folders\n- Delete files and folders\n- Nested folders\n- Code editing with syntax highlighting\n' },
+];
+
+// ── NewNodeInput ──────────────────────────────────────────────────────────────
+function NewNodeInput({ indent, type, onConfirm, onCancel }) {
+  const ref = useRef();
+  useEffect(() => { ref.current?.focus(); }, []);
+  const handle = e => {
+    if (e.key === 'Enter') { const v = ref.current.value.trim(); if (v) onConfirm(v); else onCancel(); }
+    if (e.key === 'Escape') onCancel();
+  };
+  return (
+    <div className="new-node-row" style={{ paddingLeft: indent }}>
+      <span className="tree-icon">{type === 'folder' ? '📁' : '📄'}</span>
+      <input ref={ref} className="new-node-input" placeholder={type === 'folder' ? 'folder name' : 'file name'} onKeyDown={handle} onBlur={onCancel} />
+    </div>
+  );
+}
+
+// ── TreeRow ───────────────────────────────────────────────────────────────────
+function TreeRow({ node, depth, selectedId, onSelect, onToggle, onRename, onDelete, onNewChild, openFile }) {
+  const [editing, setEditing] = useState(false);
+  const inputRef = useRef();
+  const indent = depth * 16 + 4;
+  const isFolder = node.type === 'folder';
+
+  useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
+
+  const commitRename = () => {
+    const v = inputRef.current.value.trim();
+    if (v && v !== node.name) onRename(node.id, v);
+    setEditing(false);
+  };
+
+  const handleKeyDown = e => {
+    if (e.key === 'Enter') commitRename();
+    if (e.key === 'Escape') setEditing(false);
+  };
+
+  const handleClick = () => {
+    onSelect(node.id);
+    if (isFolder) onToggle(node.id);
+    else openFile(node);
+  };
+
+  return (
+    <div
+      className={`tree-row${selectedId === node.id ? ' selected' : ''}`}
+      style={{ paddingLeft: indent }}
+      onClick={handleClick}
+    >
+      {isFolder
+        ? <span className="tree-toggle"><span className={`toggle-arrow${node.open ? ' open' : ''}`}>▶</span></span>
+        : <span className="tree-toggle" />
+      }
+      <span className="tree-icon">
+        {isFolder
+          ? <span className="folder-icon">{node.open ? '📂' : '📁'}</span>
+          : <span className="file-icon">{fileIcon(node.name)}</span>
+        }
+      </span>
+
+      {editing
+        ? <input ref={inputRef} className="tree-input" defaultValue={node.name} onBlur={commitRename} onKeyDown={handleKeyDown} onClick={e => e.stopPropagation()} />
+        : <span className="tree-label">{node.name}</span>
+      }
+
+      {!editing && (
+        <div className="row-actions" onClick={e => e.stopPropagation()}>
+          {isFolder && (
+            <>
+              <button className="action-btn" title="New file" onClick={() => onNewChild(node.id, 'file')}>+file</button>
+              <button className="action-btn" title="New folder" onClick={() => onNewChild(node.id, 'folder')}>+folder</button>
+            </>
+          )}
+          <button className="action-btn" title="Rename" onClick={() => setEditing(true)}>Rename</button>
+          <button className="action-btn danger" title="Delete" onClick={() => onDelete(node)}>Delete</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── TreeList (recursive) ──────────────────────────────────────────────────────
+function TreeList({ nodes, depth=0, selectedId, onSelect, onToggle, onRename, onDelete, onNewChild, openFile, pendingNew }) {
+  return (
+    <>
+      {nodes.map(node => (
+        <div className="tree-node" key={node.id}>
+          <TreeRow
+            node={node} depth={depth}
+            selectedId={selectedId}
+            onSelect={onSelect} onToggle={onToggle}
+            onRename={onRename} onDelete={onDelete}
+            onNewChild={onNewChild} openFile={openFile}
+          />
+          {node.type === 'folder' && node.open && (
+            <>
+              <TreeList
+                nodes={node.children} depth={depth+1}
+                selectedId={selectedId}
+                onSelect={onSelect} onToggle={onToggle}
+                onRename={onRename} onDelete={onDelete}
+                onNewChild={onNewChild} openFile={openFile}
+                pendingNew={pendingNew}
+              />
+              {pendingNew?.parentId === node.id && (
+                <NewNodeInput
+                  indent={(depth+1)*16+4+4}
+                  type={pendingNew.type}
+                  onConfirm={pendingNew.onConfirm}
+                  onCancel={pendingNew.onCancel}
+                />
+              )}
+            </>
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+// ── App ───────────────────────────────────────────────────────────────────────
+function App() {
+  const [tree, setTree] = useState(INITIAL);
+  const [selectedId, setSelectedId] = useState(null);
+  const [openTabs, setOpenTabs] = useState([]);   // [{id,name}]
+  const [activeTab, setActiveTab] = useState(null);
+  const [pendingNew, setPendingNew] = useState(null); // {parentId, type}
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const textareaRef = useRef();
+
+  const activeNode = activeTab ? findNode(tree, activeTab) : null;
+  const breadcrumb = activeTab ? getAncestorNames(tree, activeTab) : null;
+
+  // ── open file ──
+  const openFile = useCallback(node => {
+    if (node.type !== 'file') return;
+    setActiveTab(node.id);
+    setOpenTabs(prev => prev.find(t => t.id === node.id) ? prev : [...prev, { id: node.id, name: node.name }]);
+  }, []);
+
+  const closeTab = useCallback((id, e) => {
+    e.stopPropagation();
+    setOpenTabs(prev => { const next = prev.filter(t => t.id !== id); return next; });
+    setActiveTab(prev => { if (prev !== id) return prev; return null; });
+  }, []);
+
+  // ── tree ops ──
+  const handleToggle = id => setTree(t => toggleFolder(t, id));
+  const handleRename = (id, name) => {
+    setTree(t => renameNode(t, id, name));
+    setOpenTabs(prev => prev.map(tab => tab.id === id ? { ...tab, name } : tab));
+  };
+  const handleDelete = node => setDeleteTarget(node);
+  const confirmDelete = () => {
+    setTree(t => removeNode(t, deleteTarget.id));
+    setOpenTabs(prev => prev.filter(t => t.id !== deleteTarget.id));
+    if (activeTab === deleteTarget.id) setActiveTab(null);
+    setDeleteTarget(null);
+  };
+
+  const startNew = (parentId, type) => {
+    // ensure folder is open
+    if (parentId !== null) setTree(t => t.map(function open(n) {
+      if (n.id === parentId) return { ...n, open: true };
+      if (n.type === 'folder') return { ...n, children: n.children.map(open) };
+      return n;
+    }));
+    setPendingNew({
+      parentId, type,
+      onConfirm: name => {
+        const node = type === 'folder' ? makeFolder(name) : makeFile(name);
+        setTree(t => insertNode(t, parentId, node));
+        if (type === 'file') { openFile(node); setSelectedId(node.id); }
+        setPendingNew(null);
+      },
+      onCancel: () => setPendingNew(null),
+    });
+  };
+
+  const handleContentChange = e => {
+    if (!activeTab) return;
+    const content = e.target.value;
+    setTree(t => updateContent(t, activeTab, content));
+  };
+
+  const lineCount = activeNode?.content?.split('\n').length ?? 1;
+
+  return (
+    <>
+      {/* Title bar */}
+      <div className="titlebar">
+        <div className="titlebar-dots">
+          <div className="dot red"/><div className="dot yellow"/><div className="dot green"/>
+        </div>
+        <span className="titlebar-title">File Explorer</span>
+      </div>
+
+      <div className="app">
+        {/* Activity bar */}
+        <div className="activity-bar">
+          <div className="activity-icon active" title="Explorer">📁</div>
+          <div className="activity-icon" title="Search">🔍</div>
+          <div className="activity-icon" title="Source Control">🔀</div>
+          <div className="activity-icon" style={{marginTop:'auto'}} title="Settings">⚙️</div>
+        </div>
+
+        {/* Sidebar */}
+        <div className="sidebar">
+          <div className="sidebar-header">
+            <span>Explorer</span>
+          </div>
+          <div className="toolbar">
+            <button className="btn btn-primary" onClick={() => startNew(null, 'file')}>
+              <span className="btn-icon">+</span> New File
+            </button>
+            <button className="btn btn-secondary" onClick={() => startNew(null, 'folder')}>
+              <span className="btn-icon">+</span> New Folder
+            </button>
+          </div>
+
+          <div className="tree">
+            <TreeList
+              nodes={tree}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onToggle={handleToggle}
+              onRename={handleRename}
+              onDelete={handleDelete}
+              onNewChild={startNew}
+              openFile={openFile}
+              pendingNew={pendingNew}
+            />
+            {pendingNew?.parentId === null && (
+              <NewNodeInput
+                indent={4}
+                type={pendingNew.type}
+                onConfirm={pendingNew.onConfirm}
+                onCancel={pendingNew.onCancel}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Main area */}
+        <div className="main">
+          {/* Tabs */}
+          <div className="editor-tabs">
+            {openTabs.map(tab => (
+              <div
+                key={tab.id}
+                className={`editor-tab${activeTab === tab.id ? ' active' : ''}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <span style={{fontSize:'11px'}}>{fileIcon(tab.name)}</span>
+                {tab.name}
+                <button className="tab-close" onClick={e => closeTab(tab.id, e)}>×</button>
+              </div>
+            ))}
+          </div>
+
+          <div className="editor-body">
+            {activeNode ? (
+              <>
+                {/* Breadcrumb */}
+                <div className="editor-breadcrumb">
+                  {breadcrumb?.map((seg, i) => (
+                    <React.Fragment key={i}>
+                      {i > 0 && <span className="breadcrumb-sep">›</span>}
+                      <span style={{color: i === breadcrumb.length-1 ? 'var(--text)' : 'var(--text-dim)'}}>{seg}</span>
+                    </React.Fragment>
+                  ))}
+                </div>
+
+                {/* Editor */}
+                <div className="editor-content">
+                  <div className="editor-line-numbers">
+                    {Array.from({length: lineCount}, (_, i) => (
+                      <div key={i}>{i+1}</div>
+                    ))}
+                  </div>
+                  <textarea
+                    ref={textareaRef}
+                    className="editor-textarea"
+                    value={activeNode.content ?? ''}
+                    onChange={handleContentChange}
+                    spellCheck={false}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="empty-state">
+                <div className="empty-icon">📂</div>
+                <div>Open a file to start editing</div>
+                <div className="empty-hint">Select a file from the explorer or create a new one</div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Status bar */}
+      <div className="statusbar">
+        <span>⎇ main</span>
+        <span>{activeNode ? `${lineCount} lines` : 'No file open'}</span>
+        <div className="statusbar-right">
+          {activeNode && <span>{activeNode.name.split('.').pop()?.toUpperCase()}</span>}
+          <span>UTF-8</span>
+          <span>Spaces: 2</span>
+        </div>
+      </div>
+
+      {/* Delete confirm modal */}
+      {deleteTarget && (
+        <div className="modal-overlay" onClick={() => setDeleteTarget(null)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <h3>Delete {deleteTarget.type === 'folder' ? 'Folder' : 'File'}</h3>
+            <p>Are you sure you want to delete "{deleteTarget.name}"?{deleteTarget.type === 'folder' ? ' This will delete all its contents.' : ''}</p>
+            <div className="modal-btns">
+              <button className="btn btn-cancel btn-secondary" onClick={() => setDeleteTarget(null)}>Cancel</button>
+              <button className="btn btn-danger" onClick={confirmDelete}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
